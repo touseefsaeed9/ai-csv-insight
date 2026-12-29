@@ -1,0 +1,9 @@
+name,age,city,joined,score,active
+Ali,24,Lahore,2026-01-05,88.5,true
+Sara,31,Karachi,2026-02-11,92.0,true
+Bilal,,Islamabad,2026-03-01,,false
+Fatima,27,Lahore,2026-03-18,79.5,true
+Ahmed,35,Islamabad,2026-04-02,85.0,true
+Zainab,29,Karachi,2026-04-21,95.5,false
+Ali,24,Lahore,2026-01-05,88.5,true
+Hassan,41,Rawalpindi,2026-05-09,73.0,true
