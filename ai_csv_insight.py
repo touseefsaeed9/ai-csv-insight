@@ -16,6 +16,7 @@ import argparse
 import csv
 import io
 import json
+import re
 import statistics
 import sys
 from collections import Counter
@@ -36,6 +37,7 @@ class ColumnProfile:
     missing: int
     missing_percent: float
     unique: int
+    leading_zero_values: int = 0
     top_values: list = field(default_factory=list)
     minimum: Optional[float] = None
     maximum: Optional[float] = None
@@ -75,6 +77,14 @@ def _parse_date(value: str) -> Optional[date]:
     return None
 
 
+LEADING_ZERO = re.compile(r"^0\d+$")
+
+
+def has_leading_zero(value: str) -> bool:
+    """True for values like '007' — numeric-looking IDs, not numbers."""
+    return bool(LEADING_ZERO.match(value.strip()))
+
+
 def infer_type(values: list[str]) -> str:
     """Infer a column type from its non-missing values."""
     if not values:
@@ -82,6 +92,13 @@ def infer_type(values: list[str]) -> str:
     lowered = [v.strip().lower() for v in values]
     if all(v in BOOLEANS for v in lowered):
         return "boolean"
+    # '007' and '7' can be two different products. If a column of digits
+    # contains leading zeros, treat it as an identifier, not a number,
+    # so the values are never merged — and flag it for the importer.
+    if all(v.strip().isdigit() for v in values) and any(
+        has_leading_zero(v) for v in values
+    ):
+        return "identifier"
     numbers = [_parse_number(v) for v in values]
     if all(n is not None for n in numbers):
         return "integer" if all(float(n).is_integer() for n in numbers) else "number"
@@ -100,6 +117,7 @@ def profile_column(name: str, raw_values: list[str], total_rows: int) -> ColumnP
         missing=missing,
         missing_percent=round(100 * missing / total_rows, 1) if total_rows else 0.0,
         unique=len(set(values)),
+        leading_zero_values=sum(1 for v in values if has_leading_zero(v)),
         top_values=[{"value": v, "count": c} for v, c in Counter(values).most_common(3)],
     )
     if kind in ("integer", "number") and values:
@@ -148,6 +166,17 @@ def profile_csv(text: str) -> CsvProfile:
             )
         if p.unique == 1 and len(rows) > 1:
             warnings.append(f"Column '{p.name}' has the same value in every row.")
+        if p.leading_zero_values:
+            example = next(
+                v for v in (r[p.name].strip() for r in rows) if has_leading_zero(v)
+            )
+            warnings.append(
+                f"Column '{p.name}' has {p.leading_zero_values} leading-zero "
+                f"value(s) like '{example}' that look numeric. They are treated "
+                f"as identifiers so '{example}' stays distinct from "
+                f"'{example.lstrip('0') or '0'}' — import as text if these are "
+                f"IDs, or as numbers if they are not."
+            )
     if duplicates:
         warnings.append(f"{duplicates} duplicate row(s) found.")
 
@@ -180,7 +209,7 @@ def render_report(profile: CsvProfile) -> str:
             )
         if p.earliest:
             lines.append(f"  range: {p.earliest} to {p.latest}")
-        if p.top_values and p.inferred_type in ("text", "boolean"):
+        if p.top_values and p.inferred_type in ("text", "boolean", "identifier"):
             top = ", ".join(f"{t['value']} ({t['count']})" for t in p.top_values)
             lines.append(f"  top values: {top}")
     if profile.warnings:

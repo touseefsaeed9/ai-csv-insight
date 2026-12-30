@@ -29,6 +29,13 @@ class TestInferType(unittest.TestCase):
     def test_empty(self):
         self.assertEqual(infer_type([]), "empty")
 
+    def test_leading_zero_ids_are_identifiers(self):
+        # '007' and '7' can be two different products — never merge them.
+        self.assertEqual(infer_type(["007", "7"]), "identifier")
+
+    def test_plain_integers_stay_integer(self):
+        self.assertEqual(infer_type(["7", "42", "0"]), "integer")
+
 
 class TestProfileCsv(unittest.TestCase):
     def setUp(self):
@@ -63,6 +70,14 @@ class TestProfileCsv(unittest.TestCase):
         report = render_report(self.profile)
         self.assertIn("AI CSV Insight", report)
         self.assertIn("Rows: 4", report)
+
+    def test_leading_zero_warning_and_distinct_values(self):
+        profile = profile_csv("part_id,qty\n007,3\n7,5\n")
+        part = next(p for p in profile.column_profiles if p.name == "part_id")
+        self.assertEqual(part.inferred_type, "identifier")
+        self.assertEqual(part.unique, 2)
+        self.assertEqual(part.leading_zero_values, 1)
+        self.assertTrue(any("leading-zero" in w for w in profile.warnings))
 
     def test_semicolon_delimiter(self):
         profile = profile_csv("a;b\n1;2\n3;4\n")

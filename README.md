@@ -15,6 +15,7 @@ most common values, duplicate rows, and simple data-quality warnings.
 
 - 📐 **Instant shape** — row count, column count, duplicate rows
 - 🔍 **Type inference** — integer, number, date, boolean, text, or empty, per column
+- 🪪 **Leading-zero ID detection** — values like `007` are flagged as identifiers, never merged with `7`, so the importer can choose
 - 🕳️ **Missing-value report** — count and percentage for every column
 - 📊 **Numeric statistics** — min, max, mean, and median
 - 🏆 **Top values** — the most common entries in text and boolean columns
@@ -68,7 +69,10 @@ Warnings:
 
 The tool reads the file with Python's `csv` module (sniffing the delimiter
 first), then profiles each column independently. Type inference tries, in
-order: boolean, integer/number, date, and falls back to text. Missing values
+order: boolean, identifier (digit columns containing leading zeros like
+`007`, which must not merge with `7`), integer/number, date, and falls back
+to text. Leading-zero columns also raise a warning so the person importing
+the file can decide. Missing values
 recognise common placeholders (`null`, `N/A`, `NaN`, `-`, empty). Statistics
 come from the `statistics` module, duplicates from counting identical rows.
 
